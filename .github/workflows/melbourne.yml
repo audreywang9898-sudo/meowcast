@@ -132,6 +132,10 @@ jobs:
                           intended-=timedelta(days=1)
                       date=intended.date().isoformat()
 
+          from publication_guard import within_window
+          if run and publish and not within_window("melbourne", date, slot):
+              run=False; publish=False
+              reason=f"Expired or premature Melbourne slot: {date} {slot}; refusing stale publication"
           print(reason)
           print(f"run={run} publish={publish} date={date} period={period} slot={slot}")
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
@@ -170,6 +174,7 @@ jobs:
         if: steps.slot.outputs.run == 'true' && steps.slot.outputs.publish == 'true'
         id: dedupe
         env:
+          MEDIA_REPO_TOKEN: ${{ secrets.MEDIA_REPO_TOKEN }}
           SLOT: ${{ steps.slot.outputs.slot }}
           PUBLISH_DATE: ${{ steps.slot.outputs.date }}
         run: |
@@ -179,45 +184,13 @@ jobs:
             exit 0
           fi
 
-          PREFIX="latest/melbourne"
-          MARKER="${PUBLISH_DATE}-${SLOT}"
-          BASE="https://raw.githubusercontent.com/audreywang9898-sudo/meowcast-media/main/${PREFIX}"
-          PUBLISHED=$(curl -fsSL "${BASE}/published-slot.txt?run=${GITHUB_RUN_ID}" || true)
-          VALID=false
-          if [ "$PUBLISHED" = "$MARKER" ] && curl -fsSL "${BASE}/published-evidence-${SLOT}.json?run=${GITHUB_RUN_ID}" -o /tmp/evidence.json; then
-            if PUBLISH_DATE="$PUBLISH_DATE" SLOT="$SLOT" python - <<'PY'
-          import json, os, sys
-          from datetime import datetime, time
-          from zoneinfo import ZoneInfo
-          try:
-              e=json.load(open("/tmp/evidence.json",encoding="utf-8"))
-              if e.get("date")!=os.environ["PUBLISH_DATE"] or e.get("slot")!=os.environ["SLOT"]:
-                  raise ValueError("date/slot mismatch")
-              published=datetime.fromisoformat(e["published_at"].replace("Z","+00:00")).astimezone(ZoneInfo("Australia/Melbourne"))
-              d=datetime.fromisoformat(os.environ["PUBLISH_DATE"]).date()
-              cutoff=time(6,45) if os.environ["SLOT"]=="0700" else time(16,20)
-              if published.date()!=d or published.time()<cutoff:
-                  raise ValueError("publish time outside valid slot window")
-          except Exception as exc:
-              print(exc)
-              sys.exit(1)
-          PY
-            then
-              VALID=true
-            fi
-          fi
-
-          if [ "$PUBLISHED" = "$MARKER" ] && [ "$VALID" = "true" ]; then
-            echo "Melbourne slot already published with valid evidence: $MARKER"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          python publication_guard.py dedupe
 
       - name: Generate Melbourne Reel
         if: steps.slot.outputs.run == 'true' && (steps.slot.outputs.publish != 'true' || steps.dedupe.outputs.skip != 'true')
         env:
           MEOWCAST_PERIOD: ${{ steps.slot.outputs.period }}
+          PUBLISH_DATE: ${{ steps.slot.outputs.date }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python render.py
 
@@ -261,12 +234,15 @@ jobs:
       - name: Publish Melbourne Reel to Instagram
         if: steps.slot.outputs.run == 'true' && steps.slot.outputs.publish == 'true' && steps.dedupe.outputs.skip != 'true'
         env:
+          PUBLISH_DATE: ${{ steps.slot.outputs.date }}
+          SLOT: ${{ steps.slot.outputs.slot }}
           IG_USER_ID: ${{ secrets.MELBOURNE_IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.MELBOURNE_IG_ACCESS_TOKEN }}
           REEL_PUBLIC_URL: ${{ steps.media.outputs.url }}?run=${{ github.run_id }}
         run: |
           test -n "$IG_USER_ID" || (echo "MELBOURNE_IG_USER_ID missing" && exit 1)
           test -n "$IG_ACCESS_TOKEN" || (echo "MELBOURNE_IG_ACCESS_TOKEN missing" && exit 1)
+          python publication_guard.py window
           python publish_instagram.py
 
       - name: Persist Melbourne publication state
@@ -323,4 +299,10 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add "$PREFIX"
           git commit -m "Mark Melbourne Meowcast published $MARKER"
-          git push origin main
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then break; fi
+            [ "$attempt" -lt 5 ] || exit 1
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort || true; exit 1; }
+            sleep "$attempt"
+          done

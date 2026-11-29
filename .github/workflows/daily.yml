@@ -184,6 +184,10 @@ jobs:
                       run=False; valid=False; reason=f"unknown schedule trigger: {trigger!r}"
 
           date=intended_date if event=="schedule" and run else now.strftime("%Y-%m-%d")
+          from publication_guard import within_window
+          if run and not within_window("taipei", date, slot, now):
+              run=False
+              reason=f"Expired or premature Taipei slot: {date} {slot}; refusing stale publication"
           print(reason)
           print(f"date={date} slot={slot}")
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
@@ -234,6 +238,7 @@ jobs:
         if: steps.schedule.outputs.run == 'true'
         id: dedupe
         env:
+          MEDIA_REPO_TOKEN: ${{ secrets.MEDIA_REPO_TOKEN }}
           SLOT: ${{ steps.schedule.outputs.slot }}
           PUBLISH_DATE: ${{ steps.schedule.outputs.date }}
         run: |
@@ -245,56 +250,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             echo "Manual run uses publication dedupe unless republish=true was explicitly requested."
           fi
-          # Recovery/scheduled runs never bypass dedupe.
-          # A plain marker is not enough: a stale or prematurely written marker
-          # must never suppress the real morning/evening publication.
-          MARKER="${PUBLISH_DATE}-${SLOT}"
-          URL="https://raw.githubusercontent.com/audreywang9898-sudo/meowcast-media/main/latest/published-slot.txt?ts=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(date +%s%N)"
-          EVIDENCE_URL="https://raw.githubusercontent.com/audreywang9898-sudo/meowcast-media/main/latest/published-evidence-${SLOT}.json?ts=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(date +%s%N)"
-          PUBLISHED=$(curl -fsSL "$URL" || true)
-          VALID_EVIDENCE=false
-          # Compatibility with morning manual runs made before slot normalization.
-          # Their evidence must still pass the same date/time checks below.
-          if [ "$SLOT" = "0700" ] && [ "$PUBLISHED" = "${PUBLISH_DATE}-manual" ]; then
-            MARKER="$PUBLISHED"
-            EVIDENCE_URL="https://raw.githubusercontent.com/audreywang9898-sudo/meowcast-media/main/latest/published-evidence-manual.json?ts=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(date +%s%N)"
-          fi
-          if [ "$PUBLISHED" = "$MARKER" ] && curl -fsSL "$EVIDENCE_URL" -o /tmp/published-evidence.json; then
-            if PUBLISH_DATE="$PUBLISH_DATE" SLOT="$SLOT" python - <<'PY'
-          import json, os, sys
-          from datetime import datetime, time
-          from zoneinfo import ZoneInfo
-
-          try:
-              e=json.load(open("/tmp/published-evidence.json",encoding="utf-8"))
-              if e.get("date") != os.environ["PUBLISH_DATE"] or e.get("slot") not in ({os.environ["SLOT"], "manual"} if os.environ["SLOT"]=="0700" else {os.environ["SLOT"]}):
-                  raise ValueError("date/slot mismatch")
-              published=datetime.fromisoformat(e["published_at"].replace("Z","+00:00")).astimezone(ZoneInfo("Asia/Taipei"))
-              d=datetime.fromisoformat(os.environ["PUBLISH_DATE"]).date()
-              cutoff=time(6,45) if os.environ["SLOT"]=="0700" else time(16,20)
-              if published.date()!=d or published.time()<cutoff:
-                  raise ValueError(f"published_at {published.isoformat()} is before valid slot window")
-              print(f"Valid publish evidence: {published.isoformat()} run={e.get('run_id')}")
-          except Exception as ex:
-              print(f"Invalid publish evidence: {ex}")
-              sys.exit(1)
-          PY
-            then
-              VALID_EVIDENCE=true
-            fi
-          fi
-
-          if [ "$PUBLISHED" = "$MARKER" ] && [ "$VALID_EVIDENCE" = "true" ]; then
-            echo "Scheduled slot already published with valid evidence: $MARKER"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            if [ "$PUBLISHED" = "$MARKER" ]; then
-              echo "Marker exists but valid slot evidence is missing/invalid; publishing instead of false-skipping."
-            else
-              echo "Publishing slot: $MARKER"
-            fi
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          python publication_guard.py dedupe
 
       - name: Validate Instagram credentials before rendering
         if: steps.schedule.outputs.run == 'true' && steps.dedupe.outputs.skip != 'true'
@@ -400,12 +356,15 @@ jobs:
       - name: Publish Reel to Instagram
         if: steps.schedule.outputs.run == 'true' && steps.dedupe.outputs.skip != 'true'
         env:
+          PUBLISH_DATE: ${{ steps.schedule.outputs.date }}
+          SLOT: ${{ steps.schedule.outputs.slot }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           REEL_PUBLIC_URL: ${{ steps.media.outputs.url }}?run=${{ github.run_id }}
         run: |
           test -n "$IG_USER_ID" || (echo "IG_USER_ID missing" && exit 1)
           test -n "$IG_ACCESS_TOKEN" || (echo "IG_ACCESS_TOKEN missing" && exit 1)
+          python publication_guard.py window
           python publish_instagram.py
 
       - name: Mark scheduled slot as published
@@ -468,7 +427,13 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add latest/published-slot.txt "latest/published-evidence-${SLOT}.json" "latest/weather-state-${SLOT}.json" "latest/weather-rotation-${SLOT}.json" "reels/${PUBLISH_DATE}/meowcast-${SLOT}-${GITHUB_RUN_ID}.json"
           git commit -m "Mark Meowcast published $MARKER" || exit 0
-          git push origin main
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then break; fi
+            [ "$attempt" -lt 5 ] || exit 1
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort || true; exit 1; }
+            sleep "$attempt"
+          done
 
       - name: Publish Taipei Reel to Facebook Page
         # Also run after Instagram dedupe: a recovery can finish Facebook only.

@@ -9,6 +9,8 @@ on:
       - 'cities/**'
       - 'weather.py'
       - 'caption.py'
+      - 'publication_guard.py'
+      - 'test_publication_guard.py'
       - 'render.py'
       - '.github/trigger-multicity'
       - '.github/workflows/multicity-smoke.yml'
@@ -24,6 +26,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Compile Python
         run: python -m py_compile city_config.py weather.py caption.py render.py
+      - name: Publication dedupe and expiry regression tests
+        run: python -m unittest -v test_publication_guard
       - name: Taipei config and caption smoke test
         env:
           CITY: taipei

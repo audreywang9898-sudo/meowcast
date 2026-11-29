@@ -41,7 +41,7 @@ jobs:
   facebook:
     runs-on: ubuntu-latest
     concurrency:
-      group: taipei-facebook-${{ github.event_name }}-${{ github.event.schedule || inputs.slot }}
+      group: meowcast-publisher-${{ github.ref }}
       cancel-in-progress: false
 
     steps:
@@ -117,7 +117,12 @@ jobs:
           if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
               raise SystemExit("publish_date must be YYYY-MM-DD")
 
+          from publication_guard import within_window
+          run = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or within_window("taipei", day, slot)
+          if not run:
+              print(f"Skipping expired automatic Facebook recovery: {day} {slot}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"run={'true' if run else 'false'}\n")
               out.write(f"date={day}\n")
               out.write(f"slot={slot}\n")
               out.write(f"run_id={run_id}\n")
@@ -142,7 +147,7 @@ jobs:
         run: python publish_facebook.py --check-config
 
       - name: Recover Facebook Reel only
-        if: github.event_name != 'workflow_dispatch' || inputs.check_only != true
+        if: steps.source.outputs.run == 'true' && (github.event_name != 'workflow_dispatch' || inputs.check_only != true)
         env:
           MEDIA_REPO_TOKEN: ${{ secrets.MEDIA_REPO_TOKEN }}
           TAIPEI_FB_PAGE_ID: ${{ secrets.TAIPEI_FB_PAGE_ID }}
