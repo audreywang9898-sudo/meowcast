@@ -320,6 +320,72 @@ OPENING_WEATHER = {
 }
 
 
+ENCOURAGEMENT_LINES = {
+    "morning": [
+        ("今天不用一口氣解決所有事，先完成眼前的一小步就很棒。", "You don't have to solve everything today. One small step counts."),
+        ("進度慢一點也沒關係，貓走路不趕，還不是很有氣勢。", "A slower pace still moves you forward. Cats know that."),
+        ("走到星期三已經很不簡單，今天也給自己一點信心。", "You've made it to Wednesday. Give yourself some credit."),
+        ("不用等到萬事俱備才開始，先踏出一步就有新風景。", "You don't need perfect conditions to begin. Take the first step."),
+        ("這週努力到現在值得拍拍手，剩下的照自己的節奏來。", "You've put in the effort this week. Finish at your own pace."),
+        ("今天想探索或休息都可以，選擇適合自己的步調就好。", "Explore or rest today. Your pace is a good pace."),
+        ("把力氣留給真正重要的事，休息也是在替明天充電。", "Save energy for what matters. Rest helps tomorrow too."),
+    ],
+    "evening": [
+        ("今天不管完成多少，都值得好好吃飯、安心休息。", "Whatever you finished today, you deserve dinner and rest."),
+        ("有些努力不會立刻被看見，但它們仍然算數。", "Not every effort is visible right away, but it still counts."),
+        ("走到一週中間了，累了就休息，不用跟誰比速度。", "Halfway through the week. Rest when you need to; it's not a race."),
+        ("今天已經盡力就很好，明天再繼續也來得及。", "Doing your best today is enough. Tomorrow can wait."),
+        ("辛苦一週了，今晚把掌聲留給努力生活的自己。", "You've worked hard this week. Give yourself some credit tonight."),
+        ("平凡的一天也值得珍惜，謝謝自己好好走到現在。", "Even an ordinary day matters. Thanks for making it through."),
+        ("新的一週還沒開始，今晚先把自己照顧好。", "Next week can wait. Take care of yourself tonight."),
+    ],
+}
+
+
+DAILY_JOKES = [
+    ("為什麼貓咪不需要行事曆？因為每天都是星期喵。", "Why don't cats need calendars? Every day is Caturday."),
+    ("貓咪為什麼不去健身房？因為牠每天都在練躺臥起坐。", "Why don't cats go to the gym? They already practise lie-downs."),
+    ("貓咪最擅長哪一科？地理，因為家裡每個紙箱都被牠圈為領土。", "What is a cat's best subject? Geography. Every box is its territory."),
+    ("貓咪為什麼不設鬧鐘？因為牠就是全家的鬧鐘。", "Why don't cats set alarms? They are the household alarm."),
+    ("貓咪開公司會做什麼？專門提供無限期午休。", "What business would a cat start? Unlimited lunch breaks."),
+    ("為什麼貓咪不需要存錢筒？因為牠只存罐頭。", "Why don't cats need piggy banks? They save tins instead."),
+    ("貓咪最怕哪種會議？沒有點心的會議。", "What meeting do cats dread most? One without snacks."),
+    ("貓咪的理財目標是什麼？每天有足夠的罐頭可以退休。", "What's a cat's financial goal? Enough tins to retire every afternoon."),
+    ("為什麼貓咪很適合當主管？牠只要坐著，大家就會自動來服務。", "Why are cats great managers? They sit still and everyone comes to serve them."),
+    ("貓咪最喜歡哪種交通工具？紙箱，雖然它從來沒開過。", "What's a cat's favourite transport? A cardboard box that never moves."),
+    ("貓咪怎麼做時間管理？把一天分成睡覺前和睡覺後。", "How do cats manage time? Before the nap and after the nap."),
+    ("貓咪為什麼不怕週一？因為牠根本沒有週末。", "Why aren't cats afraid of Mondays? They don't have weekends."),
+    ("貓咪最喜歡哪種音樂？罐頭打開時的交響樂。", "What's a cat's favourite music? The symphony of a tin opening."),
+    ("貓咪的履歷為什麼很短？專長只有一項：讓人類心甘情願加班。", "Why is a cat's CV so short? One skill: making humans work overtime willingly."),
+    ("為什麼貓咪不玩躲貓貓？因為牠躲起來以後通常直接睡著。", "Why don't cats finish hide-and-seek? They fall asleep while hiding."),
+    ("貓咪最擅長哪種運動？從沙發跳到另一張沙發。", "What's a cat's favourite sport? The sofa-to-sofa jump."),
+    ("貓咪的密碼是什麼？喵喵喵。因為牠堅持使用聲紋辨識。", "What's a cat's password? Meow, meow, meow. It insists on voice recognition."),
+    ("貓咪為什麼不寫日記？因為每天都寫『今天睡得很好』。", "Why don't cats keep diaries? Every entry would say, 'Slept well today.'"),
+    ("貓咪的夢想工作是什麼？床墊試睡員，而且拒絕輪班。", "What's a cat's dream job? Mattress tester, with no rotating shifts."),
+    ("貓咪怎麼看待遠距工作？只要能遠離工作，都很支持。", "How do cats feel about remote work? The further from work, the better."),
+    ("貓咪為什麼坐在鍵盤上？因為牠想把所有待辦事項暫停。", "Why do cats sit on keyboards? They're trying to pause everyone's to-do list."),
+]
+
+
+def _daily_joke_lines(w):
+    """Rotate by local forecast date; morning and evening never repeat that day."""
+    from datetime import date
+    offset = len(DAILY_JOKES) // 2 if w.get("period") == "evening" else 0
+    zh, en = DAILY_JOKES[(date.fromisoformat(w["date"]).toordinal() + offset) % len(DAILY_JOKES)]
+    return f"🐾 Daily cat joke\n{en}", f"😹 每日笑話\n{zh}"
+
+
+def _joke_allowed(w, event=None):
+    from calendar_events import event_for_date
+    for entry in (event, event_for_date(w["date"])):
+        if not entry:
+            continue
+        name = f"{entry.get('name_zh', '')} {entry.get('name_en', '')}".lower()
+        if any(word in name for word in ("清明", "紀念日", "追思", "悼念", "qingming", "memorial", "remembrance", "commemoration", "anzac")):
+            return False
+    return w["date"][5:] != "02-28"
+
+
 def _caption_override(w, city):
     """Date-specific Taipei copy lives in the shared calendar."""
     if city.get("id") != "taipei":
@@ -340,7 +406,8 @@ def _opening_lines(w, city=None):
     zh_day = override.get("opening_zh", zh_day)
     en_day = override.get("opening_en", en_day)
     zh_weather, en_weather = OPENING_WEATHER[period][theme(w)]
-    return f"{en_day} {en_weather} 🐱", f"{zh_day}{zh_weather} 🐱"
+    lift_zh, lift_en = ENCOURAGEMENT_LINES[period][weekday]
+    return f"{lift_en} {en_day} {en_weather} 🐱", f"{lift_zh}{zh_day}{zh_weather} 🐱"
 
 
 def _voice_lines(w, city):
@@ -376,32 +443,6 @@ def _voice_lines(w, city):
     if w["rain"] >= 50 and theme(w) != "rainy":
         en += " The rain chance still calls for an umbrella in your bag. The sky has options."
         zh += " 降雨機率仍偏高，包包放把傘。天空也有備案。"
-    if voice == "taipei":
-        # A small, grounded lift after the joke: morning courage, evening recognition.
-        # Rotates by local weekday; never changes weather facts or Melbourne copy.
-        encouragement = {
-            "morning": [
-                ("今天不用一口氣解決所有事，先完成眼前的一小步就很棒。", "You don't have to solve everything today. One small step counts."),
-                ("進度慢一點也沒關係，貓走路不趕，還不是很有氣勢。", "A slower pace still moves you forward. Cats know that."),
-                ("走到星期三已經很不簡單，今天也給自己一點信心。", "You've made it to Wednesday. Give yourself some credit."),
-                ("不用等到萬事俱備才開始，先踏出一步就有新風景。", "You don't need perfect conditions to begin. Take the first step."),
-                ("這週努力到現在值得拍拍手，剩下的照自己的節奏來。", "You've put in the effort this week. Finish at your own pace."),
-                ("今天想探索或休息都可以，選擇適合自己的步調就好。", "Explore or rest today. Your pace is a good pace."),
-                ("把力氣留給真正重要的事，休息也是在替明天充電。", "Save energy for what matters. Rest helps tomorrow too."),
-            ],
-            "evening": [
-                ("今天不管完成多少，都值得好好吃飯、安心休息。", "Whatever you finished today, you deserve dinner and rest."),
-                ("有些努力不會立刻被看見，但它們仍然算數。", "Not every effort is visible right away, but it still counts."),
-                ("走到一週中間了，累了就休息，不用跟誰比速度。", "Halfway through the week. Rest when you need to; it's not a race."),
-                ("今天已經盡力就很好，明天再繼續也來得及。", "Doing your best today is enough. Tomorrow can wait."),
-                ("辛苦一週了，今晚把掌聲留給努力生活的自己。", "You've worked hard this week. Give yourself some credit tonight."),
-                ("平凡的一天也值得珍惜，謝謝自己好好走到現在。", "Even an ordinary day matters. Thanks for making it through."),
-                ("新的一週還沒開始，今晚先把自己照顧好。", "Next week can wait. Take care of yourself tonight."),
-            ],
-        }
-        lift_zh, lift_en = encouragement[period][weekday]
-        zh += "\n" + lift_zh
-        en += "\n" + lift_en
     return en, zh
 
 def _seasonal_copy(event):
@@ -502,14 +543,17 @@ def _simple_taipei_caption(w, city, event=None):
     override = _caption_override(w, city)
     close_zh = override.get("closing_zh", close_zh)
     close_en = override.get("closing_en", close_en)
+    joke_en, joke_zh = _daily_joke_lines(w) if _joke_allowed(w, event) else ("", "")
+    joke_en = f"{joke_en}\n\n" if joke_en else ""
+    joke_zh = f"{joke_zh}\n\n" if joke_zh else ""
     engagement_zh = ENGAGEMENT_ZH
     if override:
         engagement_zh = engagement_zh.replace("謝謝你陪貓貓一起上班！", "謝謝你讓貓貓陪你一起過連假！")
     return t, (
         f"{hello_zh}\n\n{title}\n📍 台北，台灣\n{weather_zh}\n\n"
-        f"{seasonal_zh}🐱 台北貓的碎念\n{zh_note}\n\n{close_zh}\n\n{engagement_zh}\n\n"
+        f"{seasonal_zh}🐱 台北貓的碎念\n{zh_note}\n\n{joke_zh}{close_zh}\n\n{engagement_zh}\n\n"
         f"— English pawcast —\n{hello_en}\n📍 Taipei, Taiwan\n{weather_en}\n\n"
-        f"{seasonal_en}🐾 The cat’s verdict\n{en_note}\n\n{close_en}\n\n{ENGAGEMENT_EN}\n\n"
+        f"{seasonal_en}🐾 The cat’s verdict\n{en_note}\n\n{joke_en}{close_en}\n\n{ENGAGEMENT_EN}\n\n"
         f"{_tags(city, extra_tags)}"
     )
 
@@ -587,10 +631,10 @@ def make_ai_caption(w,simple_caption,config,city=None):
 Rewrite the caption below with concise, observational cat humour: one strong joke and a useful weather reminder. {language_instruction}
 Keep every weather number exactly unchanged. Do not invent weather facts.
 Preserve the time-of-day framing. Keep it concise enough for Instagram/Facebook.
-Preserve the first opening line verbatim, including its weekday and forecast condition. For Taipei also preserve the English opening line verbatim in the English section.
+Preserve the first opening line verbatim, especially its first sentence of encouragement, weekday and forecast condition. For Taipei also preserve the English opening line verbatim in the English section. Preserve the separate daily cat joke heading and its complete joke text verbatim in both languages when present; do not add a daily joke if it is absent. Melbourne does not have a separate daily joke section.
 Taipei voice: Traditional Chinese first, then natural English; an affectionate, mildly grumbling neighbourhood cat. Use Taiwanese everyday phrasing, not forced slang.
 Melbourne voice: natural Australian English, dry wit, brollies, commutes and sofa ownership; no caricature or forced puns.
-Make the cat the butt of the joke. Keep morning and evening distinct. Avoid repetitive motivational platitudes. For Taipei, balance roughly 60% observational cat humour with 40% natural, specific encouragement: mornings offer a small dose of courage; evenings acknowledge effort and rest. Preserve the existing encouraging lines in both languages, without exaggeration or preachiness.
+Make the cat the butt of the joke. Keep morning and evening distinct. Avoid repetitive motivational platitudes. For both cities, lead with natural, specific encouragement: mornings offer a small dose of courage; evenings acknowledge effort and rest. Follow with observational cat humour, without exaggeration or preachiness. For Taipei the separately labelled daily joke is the main punchline; keep other cat commentary concise.
 Never invent current rain, wind, humidity, UV, transport disruption, or a guaranteed dry period from probabilities.
 Keep the date (including year), city, brand, temperatures, rain chance and its time window. No invented percentages.
 Preserve any named calendar event and its meaning. Treat remembrance days and Qingming respectfully, without jokes.
@@ -615,6 +659,12 @@ FACTUAL CAPTION:
     expected_opening = opening_zh if bilingual else opening_en
     if not text.startswith(expected_opening) or (bilingual and opening_en not in text):
         raise RuntimeError("AI changed the weekday/weather opening; use the factual caption")
+    if bilingual:
+        joke_en, joke_zh = _daily_joke_lines(w)
+        if joke_zh in simple_caption and (joke_zh not in text or joke_en not in text):
+            raise RuntimeError("AI changed or omitted the daily joke; use the factual caption")
+        if joke_zh not in simple_caption and ("每日笑話" in text or "Daily cat joke" in text):
+            raise RuntimeError("AI added a daily joke on a reserved date; use the factual caption")
     return text
 
 
