@@ -11,6 +11,13 @@ on:
       - 'caption.py'
       - 'publication_guard.py'
       - 'test_publication_guard.py'
+      - 'test_caption.py'
+      - 'calendar_events.py'
+      - 'calendar.json'
+      - 'calendar/**'
+      - 'asset/melbourne/**'
+      - '.github/workflows/daily.yml'
+      - '.github/workflows/melbourne.yml'
       - 'render.py'
       - '.github/trigger-multicity'
       - '.github/workflows/multicity-smoke.yml'
@@ -27,8 +34,13 @@ jobs:
       - name: Compile Python
         run: python -m py_compile city_config.py weather.py caption.py render.py
       - name: Publication dedupe and expiry regression tests
+        if: ${{ !cancelled() }}
         run: python -m unittest -v test_publication_guard
+      - name: Caption contract and AI fallback regression tests
+        if: ${{ !cancelled() }}
+        run: python -m unittest -v test_caption
       - name: Taipei config and caption smoke test
+        if: ${{ !cancelled() }}
         env:
           CITY: taipei
         run: |
@@ -39,10 +51,11 @@ jobs:
           assert c["id"]=="taipei"
           w={"date":"2026-09-29","code":1,"high":31,"low":25,"rain":10,"period":"morning"}
           t,cap=make_simple_caption(w,city=c)
-          assert t=="sunny" and "Taipei Cat" in cap and "台北" in cap
+          assert t=="sunny" and c["brand"] in cap and "台北天氣貓" in cap
           print("Taipei caption OK")
           PY
       - name: Weather artwork classification regression test
+        if: ${{ !cancelled() }}
         run: |
           python - <<'PY'
           from caption import theme
@@ -52,6 +65,7 @@ jobs:
           print("Artwork condition classification OK")
           PY
       - name: Melbourne config and caption smoke test
+        if: ${{ !cancelled() }}
         env:
           CITY: melbourne
         run: |
@@ -63,10 +77,11 @@ jobs:
           assert c["timezone"]=="Australia/Melbourne"
           w={"date":"2026-09-29","code":3,"high":18,"low":11,"rain":20,"period":"morning"}
           t,cap=make_simple_caption(w,city=c)
-          assert t=="cloudy" and "Melbourne Cat" in cap and "台北" not in cap
+          assert t=="cloudy" and c["brand"] in cap and "台北" not in cap
           print("Melbourne caption OK")
           PY
       - name: Melbourne dynamic artwork rotation smoke test
+        if: ${{ !cancelled() }}
         env:
           CITY: melbourne
         run: |
@@ -75,13 +90,14 @@ jobs:
           from render import _available_artwork_indices
           c=load_city_config()
           prefix=c["asset_prefix"]
-          expected=list(range(1,8))
+          expected=list(range(1,15))
           for theme in ("sunny","cloudy","rainy"):
               assert _available_artwork_indices(prefix,theme,"")==expected, (theme,_available_artwork_indices(prefix,theme,""))
               assert _available_artwork_indices(prefix,theme,"_evening")==expected, (theme+"_evening",_available_artwork_indices(prefix,theme,"_evening"))
           print("Melbourne dynamic artwork rotation assets OK")
           PY
       - name: Fetch live Melbourne weather
+        if: ${{ !cancelled() }}
         env:
           CITY: melbourne
         run: |
