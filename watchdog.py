@@ -78,6 +78,12 @@ def dispatch(workflow,inputs):
         if r.status not in (200,201,204): raise RuntimeError(f"dispatch HTTP {r.status}")
 
 def main():
+    # Retired by owner request: do not dispatch recovery jobs from the legacy watchdog.
+    print("Legacy Meowcast watchdog disabled; no recovery dispatches.")
+    return
+
+
+def _retired_main():
     actions=0
     for city,cfg in CITIES.items():
         now=datetime.now(ZoneInfo(cfg["tz"]))
