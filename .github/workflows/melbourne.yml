@@ -228,7 +228,18 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add "$MEDIA_PATH"
           git commit -m "Add Melbourne Meowcast Reel ${PUBLISH_DATE} ${SLOT} run ${GITHUB_RUN_ID}"
-          git push origin main
+          # Other cities may advance the shared media branch while this Reel is generated.
+          # Retry only the unique media commit, never the Instagram publication.
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then break; fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "Melbourne media upload push failed after 5 attempts."
+              exit 1
+            fi
+            sleep "$((attempt * 2))"
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort || true; exit 1; }
+          done
           echo "url=https://raw.githubusercontent.com/audreywang9898-sudo/meowcast-media/main/$MEDIA_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Publish Melbourne Reel to Instagram
