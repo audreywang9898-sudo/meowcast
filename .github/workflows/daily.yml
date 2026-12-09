@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       period:
-        description: 'Edition to publish; auto selects the current local shift'
+        description: 'Edition to publish; Taipei evening is available from 16:00 for manual runs'
         required: true
         default: auto
         type: choice
@@ -92,7 +92,8 @@ jobs:
           from datetime import datetime, timedelta, timezone
           from zoneinfo import ZoneInfo
 
-          cfg=json.load(open("schedule.json",encoding="utf-8"))
+          with open("schedule.json",encoding="utf-8") as config_file:
+              cfg=json.load(config_file)
           event=os.environ.get("GITHUB_EVENT_NAME","")
           tz=ZoneInfo(cfg.get("timezone","Asia/Taipei"))
           now=datetime.now(tz)
@@ -185,7 +186,8 @@ jobs:
 
           date=intended_date if event=="schedule" and run else now.strftime("%Y-%m-%d")
           from publication_guard import within_window
-          if run and not within_window("taipei", date, slot, now):
+          manual=event in {"workflow_dispatch", "push"}
+          if run and not within_window("taipei", date, slot, now, manual=manual):
               run=False
               reason=f"Expired or premature Taipei slot: {date} {slot}; refusing stale publication"
           print(reason)
@@ -195,6 +197,14 @@ jobs:
               out.write(f"valid={'true' if valid else 'false'}\n")
               out.write(f"date={date}\n")
               out.write(f"slot={slot}\n")
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
+                  summary.write(f"Taipei {date} {slot}: {reason}.\n")
+          if manual and not run:
+              print(f"::error::Manual publication did not run: {reason}. "
+                    "Morning opens at 06:45; manual evening opens at 16:00 (Asia/Taipei). "
+                    "No new Instagram or Facebook post was created by this run.")
+              raise SystemExit(1)
           PY
 
       - name: Reject unknown scheduled trigger
@@ -457,3 +467,4 @@ jobs:
           echo "Facebook: failed or pending. Instagram receipt is preserved. Use the Taipei Facebook Page workflow to retry Facebook only." >> "$GITHUB_STEP_SUMMARY"
           echo "::error::Facebook publication did not succeed; marking run failed while preserving Instagram receipt."
           exit 1
+

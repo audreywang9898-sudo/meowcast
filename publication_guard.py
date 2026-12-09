@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 CITIES = {"taipei": ("Asia/Taipei", "latest"),
           "melbourne": ("Australia/Melbourne", "latest/melbourne")}
 
-def within_window(city, day, slot, now=None):
+def within_window(city, day, slot, now=None, *, manual=False):
     now = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(CITIES[city][0]))
     if now.date().isoformat() != day:
         return False
@@ -18,7 +18,11 @@ def within_window(city, day, slot, now=None):
     if slot == "0700":
         return time(6,45) <= local < time(16,20)
     if slot == "1630":
-        return time(16,20) <= local
+        # Taipei's manual auto-selector switches to evening at 16:00.
+        # Permit that intentional early publish without changing cron windows,
+        # Melbourne's window, or the same-local-date freshness check above.
+        start = time(16,0) if manual and city == "taipei" else time(16,20)
+        return start <= local
     return False
 
 def receipt_already_published(e, city, day, slot):
@@ -58,7 +62,8 @@ def main():
     day = os.environ["PUBLISH_DATE"]
     slot = os.environ["SLOT"]
     if mode == "window":
-        if not within_window(city, day, slot):
+        manual = os.environ.get("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
+        if not within_window(city, day, slot, manual=manual):
             raise SystemExit(f"Expired or premature slot: {city} {day} {slot}; no publication")
         return
     if mode != "dedupe":
@@ -70,3 +75,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
