@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from unittest.mock import patch, Mock
 
 from caption import (
-    DAILY_JOKES, ENCOURAGEMENT_LINES, ENGAGEMENT_EN, ENGAGEMENT_ZH,
+    DAILY_JOKES, LEGACY_DAILY_JOKES, ENCOURAGEMENT_LINES, ENGAGEMENT_EN, ENGAGEMENT_ZH,
     _daily_joke_lines, make_caption, make_simple_caption,
 )
 from city_config import load_city_config
@@ -70,17 +70,37 @@ class CaptionTests(unittest.TestCase):
                                 self.assertIn("Morning pawcast" if period == "morning" else "Evening pawcast", cap)
 
     def test_daily_jokes_rotate_and_morning_evening_differ(self):
-        first = date(2026, 11, 30)
-        seen = set()
-        self.assertGreaterEqual(len(DAILY_JOKES), 21)
-        for offset in range(len(DAILY_JOKES)):
+        # Check the audience's actual sequence: morning AND evening together.
+        # Several cycles include year boundaries and the wrap back to item one.
+        first = date(2026, 12, 12)
+        history = []
+        for offset in range(100):
             day = (first + timedelta(days=offset)).isoformat()
-            morning = _daily_joke_lines(forecast(day))
-            evening = _daily_joke_lines(forecast(day, "evening"))
-            self.assertNotEqual(morning, evening)
-            self.assertEqual(morning, _daily_joke_lines(forecast(day)))
-            seen.add(morning)
-        self.assertEqual(len(seen), len(DAILY_JOKES))
+            for period in ("morning", "evening"):
+                w = forecast(day, period)
+                joke = _daily_joke_lines(w)
+                self.assertEqual(joke, _daily_joke_lines(w))
+                self.assertNotIn(joke, history[-59:])
+                history.append(joke)
+        self.assertEqual(len(set(history[:60])), 60)
+
+    def test_new_pool_is_bilingual_unique_and_not_recycled(self):
+        self.assertGreaterEqual(len(DAILY_JOKES), 60)
+        for language in (0, 1):
+            texts = [j[language] for j in DAILY_JOKES]
+            self.assertTrue(all(t.strip() for t in texts))
+            self.assertEqual(len(texts), len(set(texts)))
+            self.assertFalse(set(texts) & {j[language] for j in LEGACY_DAILY_JOKES})
+
+    def test_launch_preserves_published_morning_and_starts_fresh_evening(self):
+        for day, period in (("2026-12-10", "evening"), ("2026-12-11", "morning")):
+            offset = len(LEGACY_DAILY_JOKES) // 2 if period == "evening" else 0
+            zh, en = LEGACY_DAILY_JOKES[(date.fromisoformat(day).toordinal() + offset) % len(LEGACY_DAILY_JOKES)]
+            self.assertEqual(_daily_joke_lines(forecast(day, period)),
+                             (f"🐾 Daily cat joke\n{en}", f"😹 每日笑話\n{zh}"))
+        zh, en = DAILY_JOKES[0]
+        self.assertEqual(_daily_joke_lines(forecast("2026-12-11", "evening")),
+                         (f"🐾 Daily cat joke\n{en}", f"😹 每日笑話\n{zh}"))
 
     def test_remembrance_days_omit_daily_joke_in_both_editions(self):
         for day in ("2027-02-28", "2027-03-01", "2027-04-05"):
@@ -103,7 +123,7 @@ class CaptionTests(unittest.TestCase):
             self.assertNotIn("Daily cat joke", cap)
 
     def test_ai_rewrite_cannot_remove_opening_or_joke(self):
-        w = forecast()
+        w = forecast("2026-12-14")
         expected = make_simple_caption(w, city=self.taipei)
         joke_en, joke_zh = _daily_joke_lines(w)
         good = expected[1]
@@ -130,3 +150,4 @@ class CaptionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

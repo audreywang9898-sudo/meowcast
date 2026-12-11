@@ -1,6 +1,7 @@
 import json
 import os
 import requests
+from pathlib import Path
 
 from city_config import load_city_config
 
@@ -342,7 +343,7 @@ ENCOURAGEMENT_LINES = {
 }
 
 
-DAILY_JOKES = [
+LEGACY_DAILY_JOKES = [
     ("為什麼貓咪不需要行事曆？因為每天都是星期喵。", "Why don't cats need calendars? Every day is Caturday."),
     ("貓咪為什麼不去健身房？因為牠每天都在練躺臥起坐。", "Why don't cats go to the gym? They already practise lie-downs."),
     ("貓咪最擅長哪一科？地理，因為家裡每個紙箱都被牠圈為領土。", "What is a cat's best subject? Geography. Every box is its territory."),
@@ -367,11 +368,24 @@ DAILY_JOKES = [
 ]
 
 
+# Versioned launch: preserve already-published captions through Dec 11 morning.
+# Keep this pool's order stable; a future replacement needs a new launch boundary.
+JOKE_ROTATION_START = "2026-12-11"
+with Path(__file__).with_name("daily_jokes.json").open(encoding="utf-8") as joke_file:
+    DAILY_JOKES = [tuple(pair) for pair in json.load(joke_file)]
+
+
 def _daily_joke_lines(w):
-    """Rotate by local forecast date; morning and evening never repeat that day."""
+    """Advance once per local edition, including across month/year boundaries."""
     from datetime import date
-    offset = len(DAILY_JOKES) // 2 if w.get("period") == "evening" else 0
-    zh, en = DAILY_JOKES[(date.fromisoformat(w["date"]).toordinal() + offset) % len(DAILY_JOKES)]
+    day = date.fromisoformat(w["date"])
+    evening = w.get("period") == "evening"
+    slot = (day - date.fromisoformat(JOKE_ROTATION_START)).days * 2 + int(evening) - 1
+    if slot < 0:
+        offset = len(LEGACY_DAILY_JOKES) // 2 if evening else 0
+        zh, en = LEGACY_DAILY_JOKES[(day.toordinal() + offset) % len(LEGACY_DAILY_JOKES)]
+    else:
+        zh, en = DAILY_JOKES[slot % len(DAILY_JOKES)]
     return f"🐾 Daily cat joke\n{en}", f"😹 每日笑話\n{zh}"
 
 
@@ -685,3 +699,4 @@ def make_caption(w,event=None,city=None):
     except Exception as exc:
         print(f"AI caption failed; using SIMPLE fallback: {exc}")
         return t,simple_caption
+
