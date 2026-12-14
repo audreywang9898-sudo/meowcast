@@ -117,10 +117,14 @@ jobs:
           if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
               raise SystemExit("publish_date must be YYYY-MM-DD")
 
-          from publication_guard import within_window
-          run = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or within_window("taipei", day, slot)
+          # Facebook mirrors an already-confirmed Instagram receipt, not a new forecast.
+          # Permit delayed recovery through the following Taipei morning, while
+          # the source validator still requires the exact original date and slot.
+          from datetime import date
+          age = (date.fromisoformat(today) - date.fromisoformat(day)).days
+          run = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or 0 <= age <= 1
           if not run:
-              print(f"Skipping expired automatic Facebook recovery: {day} {slot}")
+              raise SystemExit(f"Facebook recovery source outside permitted dates: {day} {slot}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"run={'true' if run else 'false'}\n")
               out.write(f"date={day}\n")
@@ -140,7 +144,7 @@ jobs:
           test -n "$FB_PAGE_TOKEN" || (echo "::error::TAIPEI_FB_PAGE_ACCESS_TOKEN missing" && exit 1)
 
       - name: Verify Facebook Page identity
-        if: github.event_name == 'workflow_dispatch' && inputs.check_only == true
+        if: steps.source.outputs.run == 'true'
         env:
           TAIPEI_FB_PAGE_ID: ${{ secrets.TAIPEI_FB_PAGE_ID }}
           TAIPEI_FB_PAGE_ACCESS_TOKEN: ${{ secrets.TAIPEI_FB_PAGE_ACCESS_TOKEN }}
