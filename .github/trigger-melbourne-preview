@@ -1,1 +1,1 @@
-evening force-publish 2026-11-02 manual recovery; slot=1630; do-not-republish; ensure existing published evidence dedupe
+morning force-publish 2026-12-15 owner-requested recovery; slot=0700; do-not-republish; preserve existing publication evidence dedupe
