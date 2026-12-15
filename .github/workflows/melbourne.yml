@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - '.github/trigger-melbourne-preview'
+  # Independent recovery trigger: Taipei's publisher also runs throughout the day.
+  # Always generate fresh Melbourne weather for the current local slot; dedupe below.
+  workflow_run:
+    workflows: [Daily Meowcast]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       period:
@@ -82,7 +88,21 @@ jobs:
           slot=""
           period=""
 
-          if event=="workflow_dispatch":
+          def current_recovery_slot(now):
+              clock=(now.hour, now.minute)
+              if (7,7) <= clock < (16,20):
+                  return "morning", "0700"
+              if (16,30) <= clock:
+                  return "evening", "1630"
+              return "", ""
+
+          if event=="workflow_run":
+              now=datetime.now(tz)
+              date=now.date().isoformat()
+              period,slot=current_recovery_slot(now)
+              run=publish=bool(slot) and os.environ.get("MELBOURNE_PRODUCTION_ENABLED","").lower()=="true"
+              reason=f"Taipei completion recovery: current Melbourne {period}" if run else "Taipei completion recovery: outside Melbourne slot or production disabled"
+          elif event=="workflow_dispatch":
               period=os.environ.get("MANUAL_PERIOD","morning")
               slot="1630" if period=="evening" else "0700"
               publish=os.environ.get("MANUAL_PUBLISH","false").lower()=="true"
@@ -134,8 +154,19 @@ jobs:
 
           from publication_guard import within_window
           if run and publish and not within_window("melbourne", date, slot):
-              run=False; publish=False
-              reason=f"Expired or premature Melbourne slot: {date} {slot}; refusing stale publication"
+              previous=f"{date} {slot}"
+              # Delayed cron events can wake today's currently due edition, never
+              # publish the old edition. The existing per-slot Meta receipt guard
+              # and workflow concurrency still prevent duplicate publication.
+              now=datetime.now(tz)
+              if event=="schedule" and valid:
+                  period,slot=current_recovery_slot(now)
+                  date=now.date().isoformat()
+              if event=="schedule" and valid and slot and within_window("melbourne", date, slot):
+                  reason=f"Delayed Melbourne cron {previous}; recover fresh local slot {date} {slot}"
+              else:
+                  run=False; publish=False
+                  reason=f"Expired or premature Melbourne slot: {previous}; refusing stale publication"
           print(reason)
           print(f"run={run} publish={publish} date={date} period={period} slot={slot}")
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
