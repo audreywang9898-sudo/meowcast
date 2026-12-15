@@ -111,11 +111,12 @@
     },
     {
       "path": "asset/melbourne/cloudy_evening-9.png",
-      "source": "墨爾本雲夜咖啡貓.png",
+      "source": "Carlton 書店街與藍花楹・暮色橘貓",
       "index": 9,
       "theme": "cloudy_evening",
-      "sha256": "bbd26153057b645d218a1bc1c355c6e7110b79266caebfa070a24821ba8a894c",
-      "git_blob_sha": "27d3da7045f8de3c047dbb46de8951827d1b4123"
+      "sha256": "6e36089f45441c523a8a0061e2dc69b6bae7f705c81ec45913de07543a297f4d",
+      "git_blob_sha": "32cdf1059858b3e098e1ae950ff4a903aeb89369",
+      "refreshed": "2026-12-15"
     },
     {
       "path": "asset/melbourne/rainy_evening-9.png",
@@ -159,11 +160,12 @@
     },
     {
       "path": "asset/melbourne/cloudy_evening-10.png",
-      "source": "墨爾本雅拉河畔的雲夜貓.png",
+      "source": "St Kilda 碼頭海風與城市暮色・度假橘貓",
       "index": 10,
       "theme": "cloudy_evening",
-      "sha256": "cc025254c43c421aad1fec25b83939c52356deea55b7c2e8844518353c19183d",
-      "git_blob_sha": "26a31cc2722191a7d707d8cbeb1eacd1d8c1104b"
+      "sha256": "fa6c3a7de443fb6b25a1943e44055e3c46db33581e0202a40f6be0faf7da18d2",
+      "git_blob_sha": "1fa505b35c538c7bb8cb14600705bf60affd3b10",
+      "refreshed": "2026-12-15"
     },
     {
       "path": "asset/melbourne/rainy_evening-10.png",
@@ -371,5 +373,13 @@
     "file": "asset/melbourne/sunny-14.png",
     "method": "Built-in image editor",
     "request": "Repair paws, jacket sleeves and produce basket; preserve orange cat, clothing, sunny market, exact Melbourne Meowcast heading, and lower cat position."
+  },
+  "latest_refresh": {
+    "date": "2026-12-15",
+    "scope": "Two cloudy evening assets replaced in-place; all existing rotation indices preserved",
+    "paths": [
+      "asset/melbourne/cloudy_evening-9.png",
+      "asset/melbourne/cloudy_evening-10.png"
+    ]
   }
 }
