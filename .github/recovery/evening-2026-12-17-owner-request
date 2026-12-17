@@ -1,0 +1,3 @@
+Owner requested tonight's Taipei and Melbourne Meowcast production.
+Recover Taipei evening 2026-12-17 using the existing production pipeline and confirmed-receipt deduplication.
+Melbourne evening is already confirmed published; retain its existing receipt and do not force republish.
